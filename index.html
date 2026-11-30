@@ -1,0 +1,2774 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="artifact-type" content="tool">
+  <meta name="design-style" content="sticker">
+  <title>Cap sur les continents et les océans — Jeu éducatif de géographie</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&display=swap" rel="stylesheet">
+
+  <script src="https://unpkg.com/lucide@1.43.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+
+  <style>
+    :root {
+      color-scheme: light;
+
+      /* Page and surfaces (Sticker style) */
+      --background: #fef7ff;
+      --surface-container-low: #ffffff;
+      --surface-container: #f8eef8;
+      --surface-container-high: #f2e8f2;
+
+      /* Ink */
+      --on-surface: #2e1a28;
+      --on-surface-variant: #604868;
+
+      /* Rules */
+      --outline: #907898;
+      --outline-variant: #dcc8e0;
+
+      /* Accents */
+      --primary: #c2207f;
+      --on-primary: #ffffff;
+      --primary-container: #f080c0;
+      --on-primary-container: #2e1a28;
+      --secondary: #7c52aa;
+      --secondary-container: #ece2f8;
+      --tertiary: #0096cc;
+      --sky-container: #dcf3fc;
+      --error: #c53030;
+      --on-error: #ffffff;
+      --error-container: #fde8e8;
+
+      /* Semantic */
+      --positive: #1b7f56;
+      --positive-container: #daf5e8;
+      --positive-ink: #115539;
+      --warning: #d96a00;
+      --warning-container: #fff0db;
+      --warning-ink: #7a3b00;
+      --focus: #c2207f;
+
+      /* Map surface tokens harmonized with Sticker */
+      --map-ocean: #dff3fb;
+      --map-ocean-stroke: #a9d9ee;
+      --map-land: #ffffff;
+      --map-land-stroke: #cbb4d0;
+      --map-land-hover: #f9d8ec;
+      --map-land-selected: #c2207f;
+      --map-land-correct: #1b7f56;
+      --map-land-wrong: #c53030;
+
+      /* Data series */
+      --data-1: #c2207f;
+      --data-2: #7c52aa;
+      --data-3: #0096cc;
+      --data-4: #d96a00;
+      --data-context: #c8b8d0;
+
+      /* Fonts */
+      --font-headline: 'DM Sans', sans-serif;
+      --font-body: 'DM Sans', sans-serif;
+      --font-label: 'DM Sans', sans-serif;
+
+      /* Shape */
+      --rounded: 1rem;
+      --rounded-lg: 2rem;
+      --rounded-full: 9999px;
+
+      /* Style effects (tinted shadows, never grey/black) */
+      --shadow-pink: 0 4px 16px rgb(224 64 160 / 0.2);
+      --shadow-pink-deep: 0 10px 28px rgb(224 64 160 / 0.32);
+      --shadow-grape: 0 4px 16px rgb(124 82 170 / 0.2);
+      --shadow-grape-deep: 0 10px 26px rgb(124 82 170 / 0.3);
+      --shadow-sky: 0 4px 16px rgb(0 150 204 / 0.2);
+      --shadow-positive: 0 4px 16px rgb(27 127 86 / 0.22);
+      --focus-ring: 0 0 0 3px var(--focus);
+      --pop-scale: scale(1.03);
+      --press-scale: scale(0.97);
+      --lift: translateY(-4px);
+
+      /* Type scale (Focused Tool) */
+      --display-size: clamp(1.85rem, 1.4rem + 1.5vw, 2.65rem);
+      --headline-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.625rem);
+      --subhead-size: clamp(1.0625rem, 1rem + 0.25vw, 1.2rem);
+      --body-size: clamp(0.95rem, 0.92rem + 0.15vw, 1.03rem);
+      --label-size: 0.75rem;
+
+      /* Spacing scale */
+      --space-xs: 0.25rem;
+      --space-sm: 0.5rem;
+      --space-md: 1rem;
+      --space-lg: 1.5rem;
+      --space-xl: 2.5rem;
+      --space-2xl: 4rem;
+      --space-3xl: 6rem;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+      --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --dur-micro: 120ms;
+      --dur-short: 220ms;
+      --dur-long: 420ms;
+    }
+
+    /* Base reset */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      overflow-x: clip;
+      margin: 0;
+      padding: 0;
+      background-color: var(--background);
+      color: var(--on-surface);
+      font-family: var(--font-body);
+      font-size: var(--body-size);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    header { position: static !important; }
+    button, input, select, textarea { font-family: inherit; }
+
+    .page-grid {
+      display: grid;
+      gap: var(--space-lg);
+      padding: var(--space-lg);
+      max-width: 1160px;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+    .page-grid * { min-width: 0; }
+
+    /* Focus rings */
+    :focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    /* Typography */
+    .display {
+      font-family: var(--font-headline);
+      font-weight: 900;
+      font-size: var(--display-size);
+      letter-spacing: -0.03em;
+      line-height: 1.08;
+      margin: 0;
+      color: var(--on-surface);
+    }
+    .display em {
+      font-style: normal;
+      color: var(--primary);
+    }
+    h2 {
+      font-family: var(--font-headline);
+      font-weight: 800;
+      font-size: var(--headline-size);
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      margin: 0;
+      color: var(--on-surface);
+    }
+    h3 {
+      font-family: var(--font-headline);
+      font-weight: 700;
+      font-size: var(--subhead-size);
+      letter-spacing: -0.015em;
+      line-height: 1.25;
+      margin: 0;
+      color: var(--on-surface);
+    }
+    .kicker {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--on-surface-variant);
+      margin: 0;
+    }
+    .lede {
+      font-size: var(--subhead-size);
+      color: var(--on-surface-variant);
+      max-width: 65ch;
+      margin: 0;
+    }
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Cards & Hero */
+    .card {
+      background: var(--surface-container-low);
+      border-radius: var(--rounded);
+      box-shadow: var(--shadow-pink);
+      padding: var(--space-lg);
+    }
+    .card-sky { box-shadow: var(--shadow-sky); }
+    .card-grape { box-shadow: var(--shadow-grape); }
+    .hero-panel {
+      background: var(--surface-container-low);
+      border-radius: var(--rounded-lg);
+      box-shadow: var(--shadow-pink);
+      padding: var(--space-xl);
+    }
+
+    /* Top utility header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-md);
+    }
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-sm);
+      padding: var(--space-xs) var(--space-md);
+      background: var(--surface-container);
+      border-radius: var(--rounded-full);
+      font-size: var(--label-size);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--secondary);
+    }
+    .topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+
+    /* Buttons & Chips */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-sm);
+      min-height: 44px;
+      padding: var(--space-sm) var(--space-lg);
+      border: none;
+      border-radius: var(--rounded-full);
+      font-size: var(--body-size);
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform var(--dur-short) var(--ease-bounce),
+                  box-shadow var(--dur-short) var(--ease-out),
+                  background-color var(--dur-micro) var(--ease-out);
+    }
+    .btn:hover:not(:disabled) { transform: var(--pop-scale); }
+    .btn:active:not(:disabled) { transform: var(--press-scale); }
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: var(--on-primary);
+      box-shadow: var(--shadow-pink);
+    }
+    .btn-primary:hover:not(:disabled) { box-shadow: var(--shadow-pink-deep); }
+
+    .btn-secondary {
+      background: var(--secondary);
+      color: var(--on-primary);
+      box-shadow: var(--shadow-grape);
+    }
+    .btn-secondary:hover:not(:disabled) { box-shadow: var(--shadow-grape-deep); }
+
+    .btn-soft {
+      background: var(--surface-container);
+      color: var(--on-surface);
+      box-shadow: var(--shadow-grape);
+    }
+    .btn-soft:hover:not(:disabled) {
+      background: var(--surface-container-high);
+    }
+
+    .btn-quiet {
+      background: transparent;
+      color: var(--primary);
+      padding: var(--space-sm) var(--space-md);
+    }
+    .btn-quiet:hover:not(:disabled) {
+      background: var(--surface-container);
+    }
+
+    .btn-danger-soft {
+      background: var(--error-container);
+      color: var(--error);
+      box-shadow: var(--shadow-pink);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      padding: var(--space-xs) var(--space-md);
+      border-radius: var(--rounded-full);
+      font-size: var(--label-size);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+    }
+    .badge-grape {
+      background: var(--secondary-container);
+      color: var(--secondary);
+    }
+    .badge-sky {
+      background: var(--sky-container);
+      color: var(--on-surface);
+    }
+    .badge-positive {
+      background: var(--positive-container);
+      color: var(--positive-ink);
+    }
+    .badge-warning {
+      background: var(--warning-container);
+      color: var(--warning-ink);
+    }
+
+    /* Form Controls */
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    .field-label {
+      font-size: var(--label-size);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--on-surface-variant);
+    }
+    .pill-input {
+      width: 100%;
+      min-height: 48px;
+      padding: var(--space-sm) var(--space-lg);
+      border-radius: var(--rounded-full);
+      border: 2px solid var(--outline);
+      background: var(--surface-container);
+      color: var(--on-surface);
+      font-size: var(--subhead-size);
+      font-weight: 700;
+      transition: background-color var(--dur-micro) var(--ease-out),
+                  box-shadow var(--dur-micro) var(--ease-out);
+    }
+    .pill-input:focus {
+      outline: none;
+      background: var(--surface-container-low);
+      box-shadow: var(--focus-ring);
+    }
+    .pill-input.is-error {
+      box-shadow: 0 0 0 3px var(--error);
+      background: var(--error-container);
+    }
+    .field-error {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--error);
+      min-height: 1.25em;
+    }
+
+    /* Avatar selector */
+    .avatar-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+    }
+    .avatar-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      min-height: 44px;
+      padding: var(--space-xs) var(--space-md);
+      border-radius: var(--rounded-full);
+      border: 2px solid var(--outline-variant);
+      background: var(--surface-container-low);
+      color: var(--on-surface);
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform var(--dur-short) var(--ease-bounce),
+                  background-color var(--dur-micro) var(--ease-out),
+                  box-shadow var(--dur-short) var(--ease-out);
+    }
+    .avatar-chip:hover { transform: var(--pop-scale); }
+    .avatar-chip[aria-pressed="true"] {
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      box-shadow: var(--shadow-pink);
+    }
+
+    /* Asymmetric Start Layout */
+    .start-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: var(--space-lg);
+      align-items: start;
+    }
+    .start-form-stack {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-lg);
+      margin-top: var(--space-lg);
+    }
+
+    /* Level Selection Cards */
+    .levels-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      gap: var(--space-md);
+    }
+    .level-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-sm);
+      padding: var(--space-lg);
+      border: none;
+      border-radius: var(--rounded);
+      background: var(--surface-container);
+      color: var(--on-surface);
+      text-align: left;
+      cursor: pointer;
+      box-shadow: var(--shadow-grape);
+      transition: transform var(--dur-short) var(--ease-bounce),
+                  box-shadow var(--dur-short) var(--ease-out),
+                  background-color var(--dur-micro) var(--ease-out);
+    }
+    .level-tile:hover {
+      transform: var(--lift);
+      box-shadow: var(--shadow-grape-deep);
+      background: var(--surface-container-low);
+    }
+    .level-tile:nth-child(1) { box-shadow: var(--shadow-sky); }
+    .level-tile:nth-child(2) { box-shadow: var(--shadow-pink); }
+    .level-tile:nth-child(3) { box-shadow: var(--shadow-grape); }
+
+    /* Memo Drawer */
+    .memo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+      gap: var(--space-md);
+      margin-top: var(--space-md);
+    }
+    .memo-box {
+      background: var(--surface-container);
+      border-radius: var(--rounded);
+      padding: var(--space-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-xs);
+      margin-top: var(--space-xs);
+    }
+
+    /* Game HUD */
+    .game-hud {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-md);
+    }
+    .hud-player {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .hud-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-md);
+    }
+    .hud-stat {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+    .hud-stat-val {
+      font-weight: 900;
+      font-size: 1.25rem;
+      line-height: 1.1;
+      color: var(--primary);
+    }
+
+    /* Lollipop Progress Track */
+    .progress-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .progress-track {
+      width: 100%;
+      height: 14px;
+      border-radius: var(--rounded-full);
+      background: var(--surface-container-high);
+      overflow: hidden;
+      padding: 2px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: var(--rounded-full);
+      background: var(--tertiary);
+      transition: width var(--dur-long) var(--ease-bounce);
+    }
+
+    /* Question Stage */
+    .question-card {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-lg);
+    }
+    .question-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-md);
+    }
+    .question-prompt {
+      font-weight: 800;
+      font-size: clamp(1.15rem, 1rem + 0.5vw, 1.45rem);
+      line-height: 1.3;
+      color: var(--on-surface);
+      margin: 0;
+      max-width: 62ch;
+    }
+
+    /* Interactive Vector World Map */
+    .map-stage {
+      position: relative;
+      background: var(--map-ocean);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-sm);
+      box-shadow: var(--shadow-sky);
+      min-height: 360px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .world-svg {
+      width: 100%;
+      height: auto;
+      min-height: 330px;
+      display: block;
+      user-select: none;
+    }
+    .map-sphere {
+      fill: var(--map-ocean);
+      stroke: var(--map-ocean-stroke);
+      stroke-width: 2;
+    }
+    .map-graticule {
+      fill: none;
+      stroke: var(--map-ocean-stroke);
+      stroke-width: 0.7;
+      stroke-dasharray: 4 4;
+      opacity: 0.7;
+    }
+    .continent-path {
+      fill: var(--map-land);
+      stroke: var(--map-land-stroke);
+      stroke-width: 0.75;
+      transition: fill var(--dur-micro) var(--ease-out);
+    }
+    .map-mode-continent .continent-path {
+      cursor: pointer;
+    }
+    .continent-path.is-hovered {
+      fill: var(--map-land-hover);
+    }
+    .continent-path.is-selected {
+      fill: var(--primary-container);
+    }
+    .continent-path.is-correct {
+      fill: var(--positive);
+    }
+    .continent-path.is-wrong {
+      fill: var(--error);
+    }
+
+    /* Ocean hotspots inside SVG */
+    .ocean-pin {
+      cursor: pointer;
+    }
+    .ocean-pin rect {
+      fill: var(--surface-container-low);
+      stroke: var(--secondary);
+      stroke-width: 2;
+      transition: transform var(--dur-short) var(--ease-bounce),
+                  fill var(--dur-micro) var(--ease-out);
+    }
+    .ocean-pin text {
+      fill: var(--on-surface);
+      font-family: var(--font-label);
+      font-size: 12px;
+      font-weight: 700;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+    }
+    .ocean-pin:hover rect,
+    .ocean-pin.is-hovered rect {
+      fill: var(--primary-container);
+    }
+    .ocean-pin.is-correct rect {
+      fill: var(--positive);
+      stroke: var(--positive-ink);
+    }
+    .ocean-pin.is-correct text {
+      fill: var(--on-primary);
+    }
+    .ocean-pin.is-wrong rect {
+      fill: var(--error);
+      stroke: var(--error);
+    }
+    .ocean-pin.is-wrong text {
+      fill: var(--on-error);
+    }
+    .ocean-pin.is-muted {
+      opacity: 0.65;
+      pointer-events: none;
+    }
+
+    .map-status-note {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--on-surface-variant);
+      margin-top: var(--space-xs);
+    }
+
+    /* Choices grid */
+    .choices-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+      gap: var(--space-md);
+    }
+    .choice-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      min-height: 54px;
+      padding: var(--space-sm) var(--space-lg);
+      border-radius: var(--rounded-full);
+      border: 2px solid var(--outline-variant);
+      background: var(--surface-container-low);
+      color: var(--on-surface);
+      font-size: var(--body-size);
+      font-weight: 700;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: var(--shadow-grape);
+      transition: transform var(--dur-short) var(--ease-bounce),
+                  box-shadow var(--dur-short) var(--ease-out),
+                  background-color var(--dur-micro) var(--ease-out);
+    }
+    .choice-btn:hover:not(:disabled) {
+      transform: var(--pop-scale);
+      background: var(--surface-container);
+      box-shadow: var(--shadow-grape-deep);
+    }
+    .choice-btn:disabled { cursor: default; }
+    .choice-btn.is-correct {
+      background: var(--positive);
+      color: var(--on-primary);
+      border-color: var(--positive);
+      box-shadow: var(--shadow-positive);
+    }
+    .choice-btn.is-wrong {
+      background: var(--error);
+      color: var(--on-error);
+      border-color: var(--error);
+    }
+
+    /* Riddle box & Hint */
+    .riddle-box {
+      background: var(--surface-container);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+    }
+    .hint-panel {
+      background: var(--warning-container);
+      color: var(--warning-ink);
+      border-radius: var(--rounded);
+      padding: var(--space-md) var(--space-lg);
+      font-weight: 600;
+    }
+
+    /* Size Ranking Interactive Challenge (Level 3) */
+    .ranking-workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+      gap: var(--space-lg);
+      align-items: start;
+    }
+    .ranking-pool, .ranking-slots {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+      background: var(--surface-container);
+      border-radius: var(--rounded);
+      padding: var(--space-md);
+    }
+    .rank-slot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      min-height: 54px;
+      padding: var(--space-xs) var(--space-md);
+      border-radius: var(--rounded-full);
+      background: var(--surface-container-low);
+      border: 2px dashed var(--outline);
+    }
+    .rank-slot.is-filled {
+      border-style: solid;
+      border-color: var(--secondary);
+    }
+    .rank-slot-num {
+      font-size: var(--label-size);
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--on-surface-variant);
+    }
+    .rank-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      min-height: 44px;
+      padding: var(--space-xs) var(--space-md);
+      border: none;
+      border-radius: var(--rounded-full);
+      background: var(--primary);
+      color: var(--on-primary);
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      box-shadow: var(--shadow-pink);
+      transition: transform var(--dur-short) var(--ease-bounce);
+    }
+    .rank-chip:hover:not(:disabled) { transform: var(--pop-scale); }
+    .rank-chip.in-slot {
+      background: var(--secondary);
+      box-shadow: var(--shadow-grape);
+    }
+
+    /* Feedback Banner */
+    .feedback-box {
+      border-radius: var(--rounded);
+      padding: var(--space-md) var(--space-lg);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-md);
+      animation: popIn var(--dur-short) var(--ease-bounce);
+    }
+    .feedback-box.is-correct {
+      background: var(--positive-container);
+      color: var(--positive-ink);
+    }
+    .feedback-box.is-wrong {
+      background: var(--error-container);
+      color: var(--error);
+    }
+    .feedback-text {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+      max-width: 60ch;
+    }
+
+    /* Summary Screen */
+    .summary-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+      gap: var(--space-md);
+    }
+    .stat-card {
+      background: var(--surface-container);
+      border-radius: var(--rounded);
+      padding: var(--space-md) var(--space-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    .stat-big {
+      font-weight: 900;
+      font-size: clamp(1.6rem, 1.3rem + 1vw, 2.25rem);
+      line-height: 1.05;
+      color: var(--primary);
+    }
+
+    /* Leaderboard & Lollipop Chart */
+    .leaderboard-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: var(--space-md);
+    }
+    .leaderboard-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      gap: var(--space-sm);
+    }
+    .pill-select {
+      min-height: 44px;
+      padding: var(--space-xs) var(--space-xl) var(--space-xs) var(--space-md);
+      border-radius: var(--rounded-full);
+      border: 2px solid var(--outline);
+      background: var(--surface-container);
+      color: var(--on-surface);
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: var(--rounded);
+    }
+    .score-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    .score-table thead th {
+      background: var(--surface-container);
+      color: var(--on-surface-variant);
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: var(--space-sm) var(--space-md);
+    }
+    .score-table thead th:first-child { border-radius: var(--rounded) 0 0 var(--rounded); }
+    .score-table thead th:last-child { border-radius: 0 var(--rounded) var(--rounded) 0; }
+    .score-table tbody tr:nth-child(even) {
+      background: var(--surface-container);
+    }
+    .score-table tbody td {
+      padding: var(--space-sm) var(--space-md);
+      font-weight: 600;
+      vertical-align: middle;
+    }
+
+    /* Lollipop horizontal bar chart */
+    .lollipop-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+      margin-top: var(--space-md);
+    }
+    .lollipop-row {
+      display: grid;
+      grid-template-columns: minmax(90px, 140px) minmax(0, 1fr) 64px;
+      align-items: center;
+      gap: var(--space-md);
+    }
+    .lollipop-name {
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lollipop-track {
+      position: relative;
+      height: 16px;
+      border-radius: var(--rounded-full);
+      background: var(--surface-container-high);
+      display: flex;
+      align-items: center;
+    }
+    .lollipop-bar {
+      height: 100%;
+      border-radius: var(--rounded-full);
+      background: var(--data-1);
+      position: relative;
+      min-width: 16px;
+      transition: width var(--dur-long) var(--ease-out);
+    }
+    .lollipop-row:nth-child(3n+2) .lollipop-bar { background: var(--data-2); }
+    .lollipop-row:nth-child(3n+3) .lollipop-bar { background: var(--data-3); }
+    .lollipop-score {
+      text-align: right;
+      font-weight: 800;
+      color: var(--primary);
+    }
+
+    .empty-state {
+      background: var(--surface-container);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-xl);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-sm);
+    }
+
+    .sources-footer {
+      color: var(--on-surface-variant);
+      font-size: 0.875rem;
+      padding: var(--space-md) 0 var(--space-xl);
+    }
+
+    .is-hidden { display: none !important; }
+
+    /* Container queries */
+    .panel-cq { container-type: inline-size; }
+    @container (max-width: 460px) {
+      .lollipop-row {
+        grid-template-columns: minmax(72px, 100px) minmax(0, 1fr) 52px;
+        gap: var(--space-sm);
+      }
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(8px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @media (max-width: 780px) {
+      .start-layout,
+      .ranking-workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .page-grid {
+        padding: var(--space-md);
+        gap: var(--space-md);
+      }
+      .hero-panel { padding: var(--space-lg); }
+      .card { padding: var(--space-md); }
+      .map-stage { min-height: 240px; }
+      .world-svg { min-height: 220px; }
+      .hud-stat { align-items: flex-start; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-grid">
+    <!-- En-tête simple -->
+    <header class="topbar">
+      <div class="brand-pill">
+        <i data-lucide="compass" width="16" height="16" aria-hidden="true"></i>
+        <span>Géographie — Planète bleue</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-soft" id="btn-toggle-sound" onclick="toggleSound()" aria-pressed="true">
+          <i data-lucide="volume-2" width="18" height="18" aria-hidden="true"></i>
+          <span id="sound-label">Sons activés</span>
+        </button>
+        <button type="button" class="btn btn-soft" id="btn-toggle-memo" onclick="toggleMemo()" aria-expanded="false">
+          <i data-lucide="book-open" width="18" height="18" aria-hidden="true"></i>
+          <span>Mémo de l’explorateur</span>
+        </button>
+        <button type="button" class="btn btn-quiet" id="btn-jump-scores" onclick="scrollToLeaderboard()">
+          <i data-lucide="trophy" width="18" height="18" aria-hidden="true"></i>
+          <span>Tableau des scores</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mémo dépliable (basé sur la carte mentale) -->
+    <section id="memo-drawer" class="card card-sky is-hidden" aria-label="Mémo de révision sur les océans et les continents">
+      <div class="question-header">
+        <div>
+          <p class="kicker">Carte mentale de révision</p>
+          <h2>Les bases avant de jouer</h2>
+        </div>
+        <button type="button" class="btn btn-quiet" onclick="toggleMemo()">Fermer le mémo</button>
+      </div>
+      <div class="memo-grid">
+        <div class="memo-box">
+          <h3>Qu’est-ce qu’un continent ?</h3>
+          <p>Un continent est une vaste terre émergée à la surface du globe terrestre.</p>
+          <div class="pill-list">
+            <span class="badge">Amérique</span>
+            <span class="badge">Europe</span>
+            <span class="badge">Afrique</span>
+            <span class="badge">Asie</span>
+            <span class="badge">Océanie</span>
+            <span class="badge">Antarctique</span>
+          </div>
+        </div>
+        <div class="memo-box">
+          <h3>Qu’est-ce qu’un océan ?</h3>
+          <p>Un océan est une vaste étendue d’eau salée comprise entre deux continents. Les océans recouvrent la plus grande partie de la planète bleue.</p>
+          <div class="pill-list">
+            <span class="badge badge-sky">Pacifique</span>
+            <span class="badge badge-sky">Atlantique</span>
+            <span class="badge badge-sky">Indien</span>
+            <span class="badge badge-sky">Glacial Arctique</span>
+            <span class="badge badge-sky">Glacial Antarctique</span>
+          </div>
+        </div>
+        <div class="memo-box">
+          <h3>Repères utiles</h3>
+          <p>Le plus grand continent est l’<strong>Asie</strong>. Le plus grand océan est le <strong>Pacifique</strong>, et le plus petit est l’<strong>océan Glacial Arctique</strong>.</p>
+          <p>L’Europe et l’Océanie ont une superficie équivalente, plus petite que l’Antarctique, l’Afrique, l’Amérique et l’Asie.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ÉCRAN 1 : DÉMARRAGE -->
+    <main id="screen-start">
+      <div class="start-layout">
+        <section class="hero-panel">
+          <p class="kicker">Jeu éducatif — 6 continents &amp; 5 océans</p>
+          <h1 class="display">Cap sur la planète <em>bleue</em></h1>
+          <p class="lede" style="margin-top: var(--space-sm);">
+            Écris ton prénom, choisis ton emblème d’explorateur et relève les défis des trois niveaux pour inscrire ton score au tableau des joueurs.
+          </p>
+
+          <form class="start-form-stack" onsubmit="handleStartSubmit(event)" novalidate>
+            <div class="field-group">
+              <label for="player-name" class="field-label">Prénom du joueur</label>
+              <input
+                id="player-name"
+                name="playerName"
+                type="text"
+                maxlength="24"
+                autocomplete="given-name"
+                class="pill-input"
+                oninput="clearNameError()"
+              >
+              <span id="name-error" class="field-error" role="alert"></span>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label" id="avatar-group-label">Emblème d’explorateur</span>
+              <div class="avatar-grid" role="group" aria-labelledby="avatar-group-label" id="avatar-selector">
+                <button type="button" class="avatar-chip" data-avatar="boussole" aria-pressed="true" onclick="selectAvatar('boussole')">
+                  <i data-lucide="compass" width="16" height="16" aria-hidden="true"></i>
+                  <span>Boussole</span>
+                </button>
+                <button type="button" class="avatar-chip" data-avatar="voilier" aria-pressed="false" onclick="selectAvatar('voilier')">
+                  <i data-lucide="sailboat" width="16" height="16" aria-hidden="true"></i>
+                  <span>Voilier</span>
+                </button>
+                <button type="button" class="avatar-chip" data-avatar="montagne" aria-pressed="false" onclick="selectAvatar('montagne')">
+                  <i data-lucide="mountain" width="16" height="16" aria-hidden="true"></i>
+                  <span>Sommet</span>
+                </button>
+                <button type="button" class="avatar-chip" data-avatar="vague" aria-pressed="false" onclick="selectAvatar('vague')">
+                  <i data-lucide="waves" width="16" height="16" aria-hidden="true"></i>
+                  <span>Vague</span>
+                </button>
+                <button type="button" class="avatar-chip" data-avatar="etoile" aria-pressed="false" onclick="selectAvatar('etoile')">
+                  <i data-lucide="sparkles" width="16" height="16" aria-hidden="true"></i>
+                  <span>Étoile polaire</span>
+                </button>
+              </div>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center;">
+              <button type="submit" class="btn btn-primary">
+                <i data-lucide="play" width="18" height="18" aria-hidden="true"></i>
+                <span>Lancer l’expédition complète (3 niveaux)</span>
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Choix direct d'un niveau -->
+        <aside class="card card-grape" aria-label="Accès direct par niveau">
+          <p class="kicker">Ou choisis un niveau précis</p>
+          <h2 style="margin-top: var(--space-xs);">Trois étapes ludiques</h2>
+          <p style="color: var(--on-surface-variant); margin: var(--space-xs) 0 var(--space-md);">
+            Entre ton prénom à gauche puis clique sur un niveau pour t’entraîner directement.
+          </p>
+          <div class="levels-grid">
+            <button type="button" class="level-tile" onclick="startSingleLevel(1)">
+              <span class="badge badge-sky">Niveau 1 · 5 questions</span>
+              <h3>La carte du monde</h3>
+              <span style="color: var(--on-surface-variant);">Repère les continents et les océans avec les points cardinaux.</span>
+            </button>
+            <button type="button" class="level-tile" onclick="startSingleLevel(2)">
+              <span class="badge">Niveau 2 · 5 énigmes</span>
+              <h3>Devinettes « Qui suis-je ? »</h3>
+              <span style="color: var(--on-surface-variant);">Devine quel continent ou océan se cache derrière les indices.</span>
+            </button>
+            <button type="button" class="level-tile" onclick="startSingleLevel(3)">
+              <span class="badge badge-grape">Niveau 3 · 5 défis</span>
+              <h3>Records &amp; classement</h3>
+              <span style="color: var(--on-surface-variant);">Classe les continents par taille et déjoue les pièges.</span>
+            </button>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- ÉCRAN 2 : JEU EN COURS -->
+    <section id="screen-game" class="is-hidden" aria-label="Partie en cours">
+      <!-- HUD du joueur -->
+      <div class="card card-sky" style="margin-bottom: var(--space-lg);">
+        <div class="game-hud">
+          <div class="hud-player">
+            <span class="badge" id="hud-avatar-badge">
+              <i data-lucide="compass" width="16" height="16" aria-hidden="true"></i>
+              <span id="hud-player-name">Explorateur</span>
+            </span>
+            <span class="badge badge-grape" id="hud-level-badge">Niveau 1</span>
+          </div>
+
+          <div class="hud-metrics">
+            <div class="hud-stat">
+              <span class="kicker">Score</span>
+              <span class="hud-stat-val tabular" id="hud-score">0 pts</span>
+            </div>
+            <div class="hud-stat">
+              <span class="kicker">Série</span>
+              <span class="hud-stat-val tabular" id="hud-streak" style="color: var(--secondary);">0</span>
+            </div>
+            <button type="button" class="btn btn-soft" onclick="abandonGame()">
+              <i data-lucide="arrow-left" width="16" height="16" aria-hidden="true"></i>
+              <span>Accueil</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="progress-wrap" style="margin-top: var(--space-md);">
+          <div class="progress-meta">
+            <span class="kicker" id="hud-progress-label">Question 1 sur 5</span>
+            <span class="kicker tabular" id="hud-accuracy-label">0 bonne réponse</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-progressbar">
+            <div class="progress-fill" id="hud-progress-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Zone de question -->
+      <div class="card question-card" id="question-stage">
+        <div class="question-header">
+          <div>
+            <p class="kicker" id="question-category">Niveau 1 — Carte du monde</p>
+            <p class="question-prompt" id="question-prompt"></p>
+          </div>
+          <button type="button" class="btn btn-soft is-hidden" id="btn-hint" onclick="revealHint()">
+            <i data-lucide="lightbulb" width="18" height="18" aria-hidden="true"></i>
+            <span>Coup de pouce</span>
+          </button>
+        </div>
+
+        <div id="hint-container" class="hint-panel is-hidden"></div>
+
+        <!-- Module A : Carte du monde (Niveau 1) -->
+        <div id="stage-map" class="is-hidden">
+          <div class="map-stage" id="map-container">
+            <svg id="world-map-svg" class="world-svg" viewBox="0 0 960 490" role="img" aria-label="Carte interactive des continents et des océans"></svg>
+            <p class="map-status-note" id="map-status-note">Chargement de la carte vectorielle…</p>
+          </div>
+          <div class="field-group" style="margin-top: var(--space-md);">
+            <span class="field-label" id="map-buttons-label">Ou sélectionne directement ta réponse ci-dessous</span>
+            <div class="choices-grid" id="map-fallback-choices" role="group" aria-labelledby="map-buttons-label"></div>
+          </div>
+        </div>
+
+        <!-- Module B : Devinette / QCM (Niveau 2 & Niveau 3) -->
+        <div id="stage-quiz" class="is-hidden">
+          <div class="riddle-box is-hidden" id="riddle-card">
+            <p class="kicker">Indices de la devinette</p>
+            <p id="riddle-text" style="margin: 0; font-size: var(--subhead-size); font-weight: 600;"></p>
+          </div>
+          <div class="choices-grid" id="quiz-choices" style="margin-top: var(--space-md);"></div>
+        </div>
+
+        <!-- Module C : Classement par taille (Niveau 3 défi spécial) -->
+        <div id="stage-ranking" class="is-hidden">
+          <div class="ranking-workspace">
+            <div class="ranking-pool">
+              <p class="kicker">Continents à placer (clique pour ajouter)</p>
+              <div class="pill-list" id="ranking-pool-chips"></div>
+            </div>
+            <div class="ranking-slots">
+              <p class="kicker">Du plus petit (1) au plus grand (5)</p>
+              <div id="ranking-slots-list" style="display: flex; flex-direction: column; gap: var(--space-sm);"></div>
+              <div style="display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-sm);">
+                <button type="button" class="btn btn-primary" id="btn-validate-ranking" onclick="validateRankingChallenge()">
+                  <i data-lucide="check" width="18" height="18" aria-hidden="true"></i>
+                  <span>Valider mon classement</span>
+                </button>
+                <button type="button" class="btn btn-quiet" id="btn-reset-ranking" onclick="resetRankingChallenge()">
+                  Tout remettre à zéro
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Zone de feedback & bouton suivant -->
+        <div id="feedback-banner" class="feedback-box is-hidden" role="status" aria-live="polite">
+          <div class="feedback-text">
+            <strong id="feedback-title"></strong>
+            <span id="feedback-detail"></span>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-next-question" onclick="goNextQuestion()">
+            <span>Question suivante</span>
+            <i data-lucide="arrow-right" width="18" height="18" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ÉCRAN 3 : BILAN DE PARTIE -->
+    <section id="screen-summary" class="hero-panel is-hidden" aria-label="Résultat de la partie">
+      <p class="kicker" id="summary-kicker">Expédition terminée</p>
+      <h2 class="display" id="summary-title">Bravo !</h2>
+      <p class="lede" id="summary-subtitle" style="margin-top: var(--space-xs);"></p>
+
+      <div class="summary-stats" style="margin-top: var(--space-lg);">
+        <div class="stat-card">
+          <span class="kicker">Score obtenu</span>
+          <span class="stat-big tabular" id="summary-score">0 pts</span>
+          <span style="color: var(--on-surface-variant);" id="summary-record-note">Enregistré au classement</span>
+        </div>
+        <div class="stat-card">
+          <span class="kicker">Bonnes réponses</span>
+          <span class="stat-big tabular" id="summary-accuracy" style="color: var(--secondary);">0 / 0</span>
+          <span style="color: var(--on-surface-variant);" id="summary-percent">0 % de réussite</span>
+        </div>
+        <div class="stat-card">
+          <span class="kicker">Étoiles d’explorateur</span>
+          <span class="stat-big tabular" id="summary-stars" style="color: var(--warning);">0 / 3</span>
+          <span style="color: var(--on-surface-variant);" id="summary-streak">Meilleure série : 0</span>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: var(--space-md); margin-top: var(--space-xl);">
+        <button type="button" class="btn btn-primary is-hidden" id="btn-next-level" onclick="launchNextLevel()">
+          <i data-lucide="rocket" width="18" height="18" aria-hidden="true"></i>
+          <span id="btn-next-level-label">Passer au niveau suivant</span>
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="replaySameMode()">
+          <i data-lucide="rotate-ccw" width="18" height="18" aria-hidden="true"></i>
+          <span>Rejouer</span>
+        </button>
+        <button type="button" class="btn btn-soft" onclick="switchPlayerFromSummary()">
+          <i data-lucide="user-plus" width="18" height="18" aria-hidden="true"></i>
+          <span>Changer de joueur</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- SECTION : TABLEAU DES SCORES DES JOUEURS -->
+    <section id="leaderboard-section" class="card panel-cq" aria-label="Tableau des scores des joueurs">
+      <div class="leaderboard-header">
+        <div>
+          <p class="kicker">Classement des explorateurs</p>
+          <h2>Tableau des scores</h2>
+        </div>
+
+        <div class="leaderboard-controls">
+          <div class="field-group">
+            <label for="filter-mode" class="field-label">Mode</label>
+            <select id="filter-mode" class="pill-select" onchange="renderLeaderboard()">
+              <option value="all">Tous les modes</option>
+              <option value="full">Expédition complète (3 niveaux)</option>
+              <option value="level-1">Niveau 1 uniquement</option>
+              <option value="level-2">Niveau 2 uniquement</option>
+              <option value="level-3">Niveau 3 uniquement</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="sort-mode" class="field-label">Trier par</label>
+            <select id="sort-mode" class="pill-select" onchange="renderLeaderboard()">
+              <option value="score">Meilleur score</option>
+              <option value="accuracy">Précision (%)</option>
+              <option value="recent">Plus récent</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-soft" id="btn-export-csv" onclick="exportScoresCsv()">
+            <i data-lucide="download" width="16" height="16" aria-hidden="true"></i>
+            <span>Exporter CSV</span>
+          </button>
+          <button type="button" class="btn btn-danger-soft" id="btn-clear-scores" onclick="handleClearScores(this)" data-armed="false">
+            <i data-lucide="trash-2" width="16" height="16" aria-hidden="true"></i>
+            <span>Effacer</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- État vide -->
+      <div id="leaderboard-empty" class="empty-state" style="margin-top: var(--space-lg);">
+        <span class="badge badge-grape">Tableau prêt pour la classe ou la famille</span>
+        <h3>Aucune partie enregistrée pour l’instant</h3>
+        <p style="margin: 0; color: var(--on-surface-variant); max-width: 60ch;">
+          Saisis ton prénom en haut de la page et termine un niveau ou l’expédition complète : ton score apparaîtra ici et restera mémorisé pour comparer les résultats entre joueurs.
+        </p>
+      </div>
+
+      <!-- État peuplé -->
+      <div id="leaderboard-content" class="is-hidden" style="margin-top: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-lg);">
+        <div class="summary-stats" id="leaderboard-kpis"></div>
+
+        <div>
+          <p class="kicker">Comparatif des meilleurs scores</p>
+          <div class="lollipop-list" id="lollipop-chart"></div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="score-table">
+            <thead>
+              <tr>
+                <th>Rang</th>
+                <th>Joueur</th>
+                <th>Parcours</th>
+                <th>Score</th>
+                <th>Réussite</th>
+                <th>Étoiles</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <footer class="sources-footer">
+      <p style="margin: 0;">
+        Contenu pédagogique issu des fiches <em>Les océans et les continents</em> (carte mentale, portfolio et exercices niveaux 1 et 2). Cartographie vectorielle : Natural Earth (domaine public).
+      </p>
+    </footer>
+  </div>
+
+  <api-shim></api-shim>
+
+  <script>
+    /* ==========================================================
+       1. DONNÉES GÉOGRAPHIQUES & BANQUE DE QUESTIONS (SOURCE)
+       ========================================================== */
+    const CONTINENTS = {
+      amerique:    { id: `amerique`,    label: `L’Amérique`,    short: `Amérique` },
+      europe:      { id: `europe`,      label: `L’Europe`,      short: `Europe` },
+      afrique:     { id: `afrique`,     label: `L’Afrique`,     short: `Afrique` },
+      asie:        { id: `asie`,        label: `L’Asie`,        short: `Asie` },
+      oceanie:     { id: `oceanie`,     label: `L’Océanie`,     short: `Océanie` },
+      antarctique: { id: `antarctique`, label: `L’Antarctique`, short: `Antarctique` }
+    };
+
+    const OCEANS = {
+      pacifique:  { id: `pacifique`,  label: `L’Océan Pacifique`,          short: `Pacifique` },
+      atlantique: { id: `atlantique`, label: `L’Océan Atlantique`,         short: `Atlantique` },
+      indien:     { id: `indien`,     label: `L’Océan Indien`,             short: `Indien` },
+      arctique:   { id: `arctique`,   label: `L’Océan Glacial Arctique`,   short: `Glacial Arctique` },
+      antarctique_oc: { id: `antarctique_oc`, label: `L’Océan Glacial Antarctique`, short: `Glacial Antarctique` }
+    };
+
+    const LEVEL_1_BANK = [
+      {
+        id: `l1_q1`,
+        targetType: `continent`,
+        answer: `oceanie`,
+        prompt: `Quel continent se situe au sud de l’Asie ? Clique dessus sur la carte.`,
+        hint: `C’est une très grande île tout à l’est du globe, avec l’Australie.`,
+        explanation: `L’Océanie se situe au sud de l’Asie et compte 16 pays dont l’Australie ainsi que de nombreuses îles.`,
+        options: [`oceanie`, `asie`, `afrique`, `europe`, `amerique`, `antarctique`]
+      },
+      {
+        id: `l1_q2`,
+        targetType: `ocean`,
+        answer: `arctique`,
+        prompt: `Quel océan se situe tout au nord de l’Europe ?`,
+        hint: `Il porte le nom d’un pôle glacial et c’est le plus petit des 5 océans.`,
+        explanation: `L’Océan Glacial Arctique se situe tout au nord de la planète, au nord de l’Europe, de l’Asie et de l’Amérique.`,
+        options: [`pacifique`, `atlantique`, `indien`, `arctique`, `antarctique_oc`]
+      },
+      {
+        id: `l1_q3`,
+        targetType: `continent`,
+        answer: `amerique`,
+        prompt: `Quel continent se situe à l’est de l’Océan Pacifique et s’étend à l’ouest de la carte ?`,
+        hint: `Il est composé de deux grandes parties : Amérique du Nord et Amérique du Sud.`,
+        explanation: `L’Amérique est bordée par 3 océans dont l’Océan Pacifique à l’ouest et l’Océan Atlantique à l’est.`,
+        options: [`amerique`, `europe`, `afrique`, `asie`, `oceanie`, `antarctique`]
+      },
+      {
+        id: `l1_q4`,
+        targetType: `ocean`,
+        answer: `atlantique`,
+        prompt: `Repère l’océan qui sépare l’Amérique (à l’ouest) de l’Europe et de l’Afrique (à l’est).`,
+        hint: `C’est le deuxième plus grand océan, souvent emprunté pour le commerce maritime.`,
+        explanation: `L’Océan Atlantique sépare le continent américain de l’Europe et de l’Afrique ; l’Équateur le divise en Atlantique Nord et Sud.`,
+        options: [`pacifique`, `atlantique`, `indien`, `arctique`, `antarctique_oc`]
+      },
+      {
+        id: `l1_q5`,
+        targetType: `ocean`,
+        answer: `indien`,
+        prompt: `Clique sur l’océan entouré par l’Afrique, l’Asie, l’Océanie et l’Océan Glacial Antarctique.`,
+        hint: `C’est le plus chaud de tous les océans et on y trouve de nombreux coraux.`,
+        explanation: `L’Océan Indien occupe 21 % de la surface des océans et baigne les côtes de l’Afrique, de l’Asie et de l’Océanie.`,
+        options: [`pacifique`, `atlantique`, `indien`, `arctique`, `antarctique_oc`]
+      },
+      {
+        id: `l1_q6`,
+        targetType: `continent`,
+        answer: `antarctique`,
+        prompt: `Trouve le continent le plus froid, tout au sud de la Terre.`,
+        hint: `Il est entouré par l’Océan Glacial Antarctique et aucun habitant permanent n’y vit.`,
+        explanation: `L’Antarctique se situe au pôle Sud : c’est l’endroit où il fait le plus froid sur Terre.`,
+        options: [`amerique`, `europe`, `afrique`, `asie`, `oceanie`, `antarctique`]
+      },
+      {
+        id: `l1_q7`,
+        targetType: `ocean`,
+        answer: `pacifique`,
+        prompt: `Clique sur le plus vaste des 5 océans, bordé par l’Asie, l’Océanie et l’Amérique.`,
+        hint: `On le voit de chaque côté du planisphère : à l’est de l’Asie et à l’ouest de l’Amérique.`,
+        explanation: `L’Océan Pacifique est le plus grand océan du monde ; il abrite les fosses océaniques les plus profondes.`,
+        options: [`pacifique`, `atlantique`, `indien`, `arctique`, `antarctique_oc`]
+      }
+    ];
+
+    const LEVEL_2_BANK = [
+      {
+        id: `l2_q1`,
+        prompt: `De quel continent s’agit-il ?`,
+        riddle: `« Je suis un continent. Je me trouve entre deux océans différents. On y parle principalement le français, l’anglais et l’arabe (ainsi que le swahili). Je suis constitué de 54 pays. Qui suis-je ? »`,
+        hint: `Ce continent se trouve juste au sud de l’Europe, entre l’Atlantique et l’Océan Indien.`,
+        answer: `L’Afrique`,
+        choices: [`L’Afrique`, `L’Asie`, `L’Amérique`, `L’Europe`],
+        explanation: `L’Afrique compte 54 pays et se situe entre l’Océan Atlantique à l’ouest et l’Océan Indien à l’est.`
+      },
+      {
+        id: `l2_q2`,
+        prompt: `De quel océan s’agit-il ?`,
+        riddle: `« Je suis un océan. J’occupe 21 % de la surface et je suis le plus chaud de tous les océans. On y trouve de nombreux coraux. Je me situe entre l’Afrique, l’Asie, l’Océanie et l’Océan Glacial Antarctique. Qui suis-je ? »`,
+        hint: `Son nom est proche d’un grand pays d’Asie bordé par cet océan.`,
+        answer: `L’Océan Indien`,
+        choices: [`L’Océan Indien`, `L’Océan Pacifique`, `L’Océan Atlantique`, `L’Océan Glacial Arctique`],
+        explanation: `L’Océan Indien est l’océan le plus chaud de la planète et abrite de riches récifs de coraux.`
+      },
+      {
+        id: `l2_q3`,
+        prompt: `De quel océan s’agit-il ?`,
+        riddle: `« Je suis un océan. J’ai les fosses océaniques les plus profondes du monde. Mon contour est surnommé « la ceinture de feu » et connaît de nombreux tremblements de terre. Je suis le plus vaste des océans. Qui suis-je ? »`,
+        hint: `Il touche l’Asie, l’Océanie et l’Amérique.`,
+        answer: `L’Océan Pacifique`,
+        choices: [`L’Océan Pacifique`, `L’Océan Atlantique`, `L’Océan Indien`, `L’Océan Glacial Antarctique`],
+        explanation: `L’Océan Pacifique est le plus vaste océan ; sa « ceinture de feu » provoque parfois des tsunamis près du Japon.`
+      },
+      {
+        id: `l2_q4`,
+        prompt: `De quel continent s’agit-il ?`,
+        riddle: `« Je suis un continent qui compte plus de 4 300 millions d’habitants. Je me compose de 49 pays, dont la Chine, l’Inde et le Japon. On y parle principalement le chinois, l’hindi et l’anglais. Qui suis-je ? »`,
+        hint: `C’est aussi le plus grand continent du monde en superficie.`,
+        answer: `L’Asie`,
+        choices: [`L’Asie`, `L’Afrique`, `L’Amérique`, `L’Océanie`],
+        explanation: `L’Asie est à la fois le plus grand continent et le plus peuplé, avec le plus haut sommet du monde.`
+      },
+      {
+        id: `l2_q5`,
+        prompt: `De quel océan s’agit-il ?`,
+        riddle: `« Je suis un océan né il y a 180 millions d’années de l’éloignement de plaques tectoniques. Je suis très emprunté pour le commerce maritime et je sépare le continent américain de l’Afrique et de l’Europe. Qui suis-je ? »`,
+        hint: `C’est le deuxième océan par sa superficie, divisé en Nord et Sud par l’Équateur.`,
+        answer: `L’Océan Atlantique`,
+        choices: [`L’Océan Atlantique`, `L’Océan Pacifique`, `L’Océan Indien`, `L’Océan Glacial Arctique`],
+        explanation: `L’Océan Atlantique est né de l’éloignement de plaques tectoniques et reste une voie majeure du commerce maritime.`
+      },
+      {
+        id: `l2_q6`,
+        prompt: `De quel continent s’agit-il ?`,
+        riddle: `« Je suis un continent bordé par 3 océans dont l’Océan Pacifique. Composé de deux parties à l’ouest de notre planète, je compte 39 pays où l’on parle principalement l’anglais, l’espagnol et le portugais. Qui suis-je ? »`,
+        hint: `Le Brésil, le Pérou et l’Argentine font partie de sa moitié sud.`,
+        answer: `L’Amérique`,
+        choices: [`L’Amérique`, `L’Europe`, `L’Afrique`, `L’Océanie`],
+        explanation: `L’Amérique se compose de l’Amérique du Nord et de l’Amérique du Sud et compte 39 pays au total.`
+      },
+      {
+        id: `l2_q7`,
+        prompt: `De quel continent s’agit-il ?`,
+        riddle: `« Je suis notre continent. Petit en superficie, je me situe au nord de l’Afrique et à l’est de l’Océan Atlantique. Qui suis-je ? »`,
+        hint: `C’est le continent où l’on trouve la France et la Belgique.`,
+        answer: `L’Europe`,
+        choices: [`L’Europe`, `L’Asie`, `L’Océanie`, `L’Antarctique`],
+        explanation: `L’Europe est située au nord de l’Afrique et à l’est de l’Océan Atlantique.`
+      }
+    ];
+
+    const LEVEL_3_QUESTIONS = [
+      {
+        id: `l3_rank`,
+        type: `ranking`,
+        prompt: `Classe les 6 continents du plus petit au plus grand ! Attention : deux continents ont la même superficie (égalité).`,
+        hint: `L’Europe et l’Océanie sont les deux plus petits à égalité, et l’Asie est le tout dernier (le plus grand).`,
+        explanation: `Ordre exact du plus petit au plus grand : Europe = Océanie < Antarctique < Afrique < Amérique < Asie.`
+      },
+      {
+        id: `l3_q2`,
+        type: `qcm`,
+        prompt: `Quel est le plus grand continent et quel est le plus grand océan de la planète bleue ?`,
+        hint: `L’un compte plus de 4 300 millions d’habitants et l’autre borde la « ceinture de feu ».`,
+        answer: `L’Asie et l’Océan Pacifique`,
+        choices: [
+          `L’Asie et l’Océan Pacifique`,
+          `L’Afrique et l’Océan Atlantique`,
+          `L’Amérique et l’Océan Pacifique`,
+          `L’Asie et l’Océan Indien`
+        ],
+        explanation: `Selon le portfolio, le plus grand continent est l’Asie et le plus grand océan est l’Océan Pacifique.`
+      },
+      {
+        id: `l3_q3`,
+        type: `qcm`,
+        prompt: `Quel est le plus petit des 5 océans de la Terre ?`,
+        hint: `Il entoure le pôle Nord, juste au nord de l’Europe.`,
+        answer: `L’Océan Glacial Arctique`,
+        choices: [
+          `L’Océan Glacial Arctique`,
+          `L’Océan Indien`,
+          `L’Océan Atlantique`,
+          `L’Océan Pacifique`
+        ],
+        explanation: `L’Océan Glacial Arctique est le plus petit océan ; il est situé tout au nord de la planète.`
+      },
+      {
+        id: `l3_q4`,
+        type: `qcm`,
+        prompt: `Quels deux continents se situent à l’est de l’Océan Atlantique ?`,
+        hint: `L’un est « notre continent », et l’autre se trouve juste en dessous avec 54 pays.`,
+        answer: `L’Europe et l’Afrique`,
+        choices: [
+          `L’Europe et l’Afrique`,
+          `L’Amérique et l’Asie`,
+          `L’Asie et l’Océanie`,
+          `L’Amérique et l’Europe`
+        ],
+        explanation: `À l’est de l’Océan Atlantique se trouvent l’Europe (au nord) et l’Afrique (au sud).`
+      },
+      {
+        id: `l3_q5`,
+        type: `qcm`,
+        prompt: `Quelle fiche correspond exactement à l’Amérique du Sud ?`,
+        hint: `On y trouve notamment les pays suivants : Argentine, Pérou et Brésil.`,
+        answer: `16 pays, dont l’Argentine, le Pérou et le Brésil`,
+        choices: [
+          `16 pays, dont l’Argentine, le Pérou et le Brésil`,
+          `49 pays, dont la Chine, l’Inde et le Japon`,
+          `16 pays, dont l’Australie, et de nombreuses îles`,
+          `54 pays où l’on parle arabe, swahili et français`
+        ],
+        explanation: `L’Amérique du Sud regroupe 16 pays dont l’Argentine, le Pérou et le Brésil.`
+      }
+    ];
+
+    /* Classification exacte des 177 pays de Natural Earth countries-110m */
+    const EUROPE_SET = new Set([
+      `Portugal`, `Spain`, `France`, `Ireland`, `United Kingdom`, `Iceland`,
+      `Norway`, `Sweden`, `Finland`, `Denmark`, `Germany`, `Netherlands`,
+      `Belgium`, `Luxembourg`, `Switzerland`, `Austria`, `Italy`, `Poland`,
+      `Czechia`, `Slovakia`, `Hungary`, `Romania`, `Bulgaria`, `Greece`,
+      `Albania`, `North Macedonia`, `Macedonia`, `Serbia`, `Montenegro`,
+      `Bosnia and Herz.`, `Croatia`, `Slovenia`, `Estonia`, `Latvia`,
+      `Lithuania`, `Belarus`, `Ukraine`, `Moldova`, `Kosovo`
+    ]);
+
+    const OCEANIE_SET = new Set([
+      `Australia`, `New Zealand`, `Papua New Guinea`, `Fiji`,
+      `Solomon Is.`, `Vanuatu`, `New Caledonia`
+    ]);
+
+    const ANTARCTIQUE_SET = new Set([
+      `Antarctica`, `Fr. S. Antarctic Lands`
+    ]);
+
+    const AFRIQUE_SET = new Set([
+      `Egypt`, `Libya`, `Tunisia`, `Algeria`, `Morocco`, `W. Sahara`,
+      `Mauritania`, `Mali`, `Niger`, `Chad`, `Sudan`, `S. Sudan`, `Eritrea`,
+      `Djibouti`, `Somalia`, `Somaliland`, `Ethiopia`, `Kenya`, `Uganda`,
+      `Tanzania`, `Rwanda`, `Burundi`, `Dem. Rep. Congo`, `Congo`, `Gabon`,
+      `Eq. Guinea`, `Cameroon`, `Central African Rep.`, `Nigeria`, `Benin`,
+      `Togo`, `Ghana`, `Côte d'Ivoire`, `Burkina Faso`, `Liberia`,
+      `Sierra Leone`, `Guinea`, `Guinea-Bissau`, `Gambia`, `Senegal`,
+      `Angola`, `Zambia`, `Malawi`, `Mozambique`, `Zimbabwe`, `Botswana`,
+      `Namibia`, `South Africa`, `Lesotho`, `eSwatini`, `Swaziland`, `Madagascar`
+    ]);
+
+    const OCEAN_PINS = [
+      { id: `pacifique`,      label: `Océan Pacifique`,          lon: -145, lat: 4,   w: 122 },
+      { id: `pacifique`,      label: `Océan Pacifique`,          lon: 158,  lat: -6,  w: 122 },
+      { id: `atlantique`,     label: `Océan Atlantique`,         lon: -35,  lat: 16,  w: 126 },
+      { id: `indien`,         label: `Océan Indien`,             lon: 77,   lat: -18, w: 106 },
+      { id: `arctique`,       label: `Glacial Arctique`,         lon: 12,   lat: 77,  w: 126 },
+      { id: `antarctique_oc`, label: `Glacial Antarctique`,      lon: 10,   lat: -61, w: 142 }
+    ];
+
+    const AVATARS = {
+      boussole: { label: `Boussole`,       icon: `compass` },
+      voilier:  { label: `Voilier`,        icon: `sailboat` },
+      montagne: { label: `Sommet`,         icon: `mountain` },
+      vague:    { label: `Vague`,          icon: `waves` },
+      etoile:   { label: `Étoile polaire`, icon: `sparkles` }
+    };
+
+    const RANK_CONTINENT_CHIPS = [
+      { id: `europe`,      label: `Europe` },
+      { id: `oceanie`,     label: `Océanie` },
+      { id: `antarctique`, label: `Antarctique` },
+      { id: `afrique`,     label: `Afrique` },
+      { id: `amerique`,    label: `Amérique` },
+      { id: `asie`,        label: `Asie` }
+    ];
+
+    const RANK_SLOT_DEFS = [
+      { slotId: `pair1`, title: `1 (égalité) — Les 2 plus petits`, maxItems: 2 },
+      { slotId: `pos2`,  title: `2 — Plus petit que l’Afrique`,   maxItems: 1 },
+      { slotId: `pos3`,  title: `3 — Plus grand que l’Antarctique`, maxItems: 1 },
+      { slotId: `pos4`,  title: `4 — Plus grand que l’Afrique`,   maxItems: 1 },
+      { slotId: `pos5`,  title: `5 — Le plus grand continent`,    maxItems: 1 }
+    ];
+
+    /* ==========================================================
+       2. ÉTAT GLOBAL DE L’APPLICATION
+       ========================================================== */
+    const appState = {
+      playerName: ``,
+      avatar: `boussole`,
+      soundEnabled: true,
+      mode: `full`, // 'full' | 'level-1' | 'level-2' | 'level-3'
+      currentLevel: 1,
+      queue: [],
+      questionIndex: 0,
+      score: 0,
+      correctCount: 0,
+      totalAnswered: 0,
+      streak: 0,
+      bestStreak: 0,
+      usedHint: false,
+      answeredCurrent: false,
+      selectedMapChoice: null,
+      rankingPlaced: {
+        pair1: [],
+        pos2: [],
+        pos3: [],
+        pos4: [],
+        pos5: []
+      },
+      mapLoaded: false,
+      mapLoadingFailed: false,
+      leaderboard: []
+    };
+
+    let audioCtx = null;
+
+    /* ==========================================================
+       3. UTILITAIRES & PERSISTANCE SHIM
+       ========================================================== */
+    function shuffleArray(arr) {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = copy[i];
+        copy[i] = copy[j];
+        copy[j] = tmp;
+      }
+      return copy;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, `&amp;`)
+        .replace(/</g, `&lt;`)
+        .replace(/>/g, `&gt;`)
+        .replace(/"/g, `&quot;`)
+        .replace(/'/g, `&#39;`);
+    }
+
+    function refreshIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === `function`) {
+        window.lucide.createIcons();
+      }
+    }
+
+    function playTone(type) {
+      if (!appState.soundEnabled) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === `suspended`) audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === `success`) {
+          osc.type = `sine`;
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.14);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        } else if (type === `error`) {
+          osc.type = `triangle`;
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(175, now + 0.18);
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.start(now);
+          osc.stop(now + 0.23);
+        } else {
+          osc.type = `sine`;
+          osc.frequency.setValueAtTime(660, now);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.start(now);
+          osc.stop(now + 0.2);
+        }
+      } catch (_err) {
+        /* Audio context facultatif */
+      }
+    }
+
+    async function persistState() {
+      if (!window.notebookAppApi || typeof window.notebookAppApi.setAppState !== `function`) return;
+      try {
+        await window.notebookAppApi.setAppState({
+          leaderboard: appState.leaderboard.slice(0, 60),
+          soundEnabled: appState.soundEnabled
+        });
+      } catch (_err) {
+        /* Silencieux si indisponible */
+      }
+    }
+
+    async function loadInitialState() {
+      if (window.notebookAppApi && typeof window.notebookAppApi.getAppState === `function`) {
+        try {
+          const saved = await window.notebookAppApi.getAppState();
+          if (saved && Array.isArray(saved.leaderboard)) {
+            appState.leaderboard = saved.leaderboard;
+          }
+          if (saved && typeof saved.soundEnabled === `boolean`) {
+            appState.soundEnabled = saved.soundEnabled;
+          }
+        } catch (_err) {
+          /* Démarre à vide si erreur de lecture */
+        }
+      }
+      updateSoundButton();
+      renderLeaderboard();
+      initWorldMap();
+      refreshIcons();
+
+      if (window.notebookAppApi && typeof window.notebookAppApi.notifyAppReady === `function`) {
+        window.notebookAppApi.notifyAppReady();
+      }
+    }
+
+    /* ==========================================================
+       4. NAVIGATION & CONTRÔLES EN-TÊTE
+       ========================================================== */
+    function toggleSound() {
+      appState.soundEnabled = !appState.soundEnabled;
+      updateSoundButton();
+      persistState();
+    }
+
+    function updateSoundButton() {
+      const btn = document.getElementById(`btn-toggle-sound`);
+      const label = document.getElementById(`sound-label`);
+      if (!btn || !label) return;
+      btn.setAttribute(`aria-pressed`, appState.soundEnabled ? `true` : `false`);
+      label.textContent = appState.soundEnabled ? `Sons activés` : `Sons coupés`;
+      const icon = btn.querySelector(`[data-lucide]`);
+      if (icon) {
+        icon.setAttribute(`data-lucide`, appState.soundEnabled ? `volume-2` : `volume-x`);
+        refreshIcons();
+      }
+    }
+
+    function toggleMemo() {
+      const drawer = document.getElementById(`memo-drawer`);
+      const btn = document.getElementById(`btn-toggle-memo`);
+      if (!drawer || !btn) return;
+      const isHidden = drawer.classList.contains(`is-hidden`);
+      drawer.classList.toggle(`is-hidden`, !isHidden);
+      btn.setAttribute(`aria-expanded`, isHidden ? `true` : `false`);
+    }
+
+    function scrollToLeaderboard() {
+      const target = document.getElementById(`leaderboard-section`);
+      if (target) target.scrollIntoView({ behavior: `smooth`, block: `start` });
+    }
+
+    function showScreen(name) {
+      const startEl = document.getElementById(`screen-start`);
+      const gameEl = document.getElementById(`screen-game`);
+      const summaryEl = document.getElementById(`screen-summary`);
+      if (startEl) startEl.classList.toggle(`is-hidden`, name !== `start`);
+      if (gameEl) gameEl.classList.toggle(`is-hidden`, name !== `game`);
+      if (summaryEl) summaryEl.classList.toggle(`is-hidden`, name !== `summary`);
+    }
+
+    /* ==========================================================
+       5. ÉCRAN DE DÉMARRAGE (PRÉNOM + AVATAR + MODE)
+       ========================================================== */
+    function selectAvatar(avatarKey) {
+      appState.avatar = avatarKey;
+      const buttons = document.querySelectorAll(`#avatar-selector .avatar-chip`);
+      buttons.forEach(function(btn) {
+        btn.setAttribute(`aria-pressed`, btn.dataset.avatar === avatarKey ? `true` : `false`);
+      });
+    }
+
+    function clearNameError() {
+      const input = document.getElementById(`player-name`);
+      const err = document.getElementById(`name-error`);
+      if (input) input.classList.remove(`is-error`);
+      if (err) err.textContent = ``;
+    }
+
+    function validatePlayerName() {
+      const input = document.getElementById(`player-name`);
+      const err = document.getElementById(`name-error`);
+      if (!input) return false;
+      const raw = input.value.trim();
+      if (raw.length < 2) {
+        input.classList.add(`is-error`);
+        if (err) err.textContent = `Écris ton prénom (au moins 2 lettres) avant de lancer la partie.`;
+        input.focus();
+        return false;
+      }
+      appState.playerName = raw;
+      clearNameError();
+      return true;
+    }
+
+    function handleStartSubmit(event) {
+      if (event) event.preventDefault();
+      if (!validatePlayerName()) return;
+      startGame(`full`);
+    }
+
+    function startSingleLevel(lvl) {
+      if (!validatePlayerName()) return;
+      startGame(`level-` + lvl);
+    }
+
+    /* ==========================================================
+       6. MOTEUR DE JEU & CONSTRUCTION DES NIVEAUX
+       ========================================================== */
+    function buildQueueForMode(mode) {
+      const l1 = shuffleArray(LEVEL_1_BANK).slice(0, 5).map(function(q) {
+        return Object.assign({}, q, { level: 1 });
+      });
+      const l2 = shuffleArray(LEVEL_2_BANK).slice(0, 5).map(function(q) {
+        return Object.assign({}, q, { level: 2 });
+      });
+      const l3 = LEVEL_3_QUESTIONS.map(function(q) {
+        return Object.assign({}, q, { level: 3 });
+      });
+
+      if (mode === `level-1`) return l1;
+      if (mode === `level-2`) return l2;
+      if (mode === `level-3`) return l3;
+      return l1.concat(l2, l3);
+    }
+
+    function startGame(mode) {
+      appState.mode = mode;
+      appState.queue = buildQueueForMode(mode);
+      appState.questionIndex = 0;
+      appState.score = 0;
+      appState.correctCount = 0;
+      appState.totalAnswered = 0;
+      appState.streak = 0;
+      appState.bestStreak = 0;
+
+      const nameEl = document.getElementById(`hud-player-name`);
+      if (nameEl) nameEl.textContent = appState.playerName;
+      const avatarBadge = document.getElementById(`hud-avatar-badge`);
+      if (avatarBadge) {
+        const av = AVATARS[appState.avatar] || AVATARS.boussole;
+        avatarBadge.innerHTML = `<i data-lucide="${av.icon}" width="16" height="16" aria-hidden="true"></i><span id="hud-player-name">${escapeHtml(appState.playerName)}</span>`;
+      }
+
+      showScreen(`game`);
+      renderCurrentQuestion();
+      refreshIcons();
+      window.scrollTo({ top: 0, behavior: `smooth` });
+    }
+
+    function abandonGame() {
+      showScreen(`start`);
+    }
+
+    function updateHud() {
+      const q = appState.queue[appState.questionIndex];
+      const total = appState.queue.length;
+      const currentNum = appState.questionIndex + 1;
+
+      const lvlBadge = document.getElementById(`hud-level-badge`);
+      if (lvlBadge && q) {
+        const lvlNames = {
+          1: `Niveau 1 : Carte`,
+          2: `Niveau 2 : Devinettes`,
+          3: `Niveau 3 : Records`
+        };
+        lvlBadge.textContent = lvlNames[q.level] || `Niveau ${q.level}`;
+      }
+
+      const scoreEl = document.getElementById(`hud-score`);
+      if (scoreEl) scoreEl.textContent = `${appState.score} pts`;
+
+      const streakEl = document.getElementById(`hud-streak`);
+      if (streakEl) streakEl.textContent = String(appState.streak);
+
+      const progLabel = document.getElementById(`hud-progress-label`);
+      if (progLabel) progLabel.textContent = `Question ${currentNum} sur ${total}`;
+
+      const accLabel = document.getElementById(`hud-accuracy-label`);
+      if (accLabel) {
+        const s = appState.correctCount > 1 ? `s` : ``;
+        accLabel.textContent = `${appState.correctCount} bonne${s} réponse${s}`;
+      }
+
+      const pct = Math.round((appState.totalAnswered / total) * 100);
+      const bar = document.getElementById(`hud-progressbar`);
+      const fill = document.getElementById(`hud-progress-fill`);
+      if (bar) bar.setAttribute(`aria-valuenow`, String(pct));
+      if (fill) fill.style.width = `${pct}%`;
+    }
+
+    function renderCurrentQuestion() {
+      const q = appState.queue[appState.questionIndex];
+      if (!q) {
+        finishGame();
+        return;
+      }
+
+      appState.usedHint = false;
+      appState.answeredCurrent = false;
+      appState.selectedMapChoice = null;
+      updateHud();
+
+      const catEl = document.getElementById(`question-category`);
+      const promptEl = document.getElementById(`question-prompt`);
+      const hintBtn = document.getElementById(`btn-hint`);
+      const hintBox = document.getElementById(`hint-container`);
+      const feedbackEl = document.getElementById(`feedback-banner`);
+
+      const catLabels = {
+        1: `Niveau 1 — Repérage sur la carte du monde`,
+        2: `Niveau 2 — Devinette « Qui suis-je ? »`,
+        3: `Niveau 3 — Défi des records & classements`
+      };
+      if (catEl) catEl.textContent = catLabels[q.level] || ``;
+      if (promptEl) promptEl.textContent = q.prompt;
+      if (hintBox) {
+        hintBox.classList.add(`is-hidden`);
+        hintBox.textContent = ``;
+      }
+      if (hintBtn) {
+        hintBtn.classList.toggle(`is-hidden`, !q.hint);
+        hintBtn.disabled = false;
+      }
+      if (feedbackEl) feedbackEl.classList.add(`is-hidden`);
+
+      const stageMap = document.getElementById(`stage-map`);
+      const stageQuiz = document.getElementById(`stage-quiz`);
+      const stageRank = document.getElementById(`stage-ranking`);
+
+      if (stageMap) stageMap.classList.add(`is-hidden`);
+      if (stageQuiz) stageQuiz.classList.add(`is-hidden`);
+      if (stageRank) stageRank.classList.add(`is-hidden`);
+
+      if (q.level === 1) {
+        if (stageMap) stageMap.classList.remove(`is-hidden`);
+        renderMapQuestion(q);
+      } else if (q.type === `ranking`) {
+        if (stageRank) stageRank.classList.remove(`is-hidden`);
+        renderRankingQuestion(q);
+      } else {
+        if (stageQuiz) stageQuiz.classList.remove(`is-hidden`);
+        renderQuizQuestion(q);
+      }
+
+      refreshIcons();
+    }
+
+    function revealHint() {
+      const q = appState.queue[appState.questionIndex];
+      if (!q || !q.hint || appState.answeredCurrent) return;
+      appState.usedHint = true;
+      const hintBox = document.getElementById(`hint-container`);
+      const hintBtn = document.getElementById(`btn-hint`);
+      if (hintBox) {
+        hintBox.textContent = `Coup de pouce : ${q.hint}`;
+        hintBox.classList.remove(`is-hidden`);
+      }
+      if (hintBtn) hintBtn.disabled = true;
+    }
+
+    function recordAnswer(isCorrect, explanation) {
+      appState.answeredCurrent = true;
+      appState.totalAnswered += 1;
+
+      let gained = 0;
+      if (isCorrect) {
+        appState.correctCount += 1;
+        appState.streak += 1;
+        if (appState.streak > appState.bestStreak) appState.bestStreak = appState.streak;
+        gained = appState.usedHint ? 15 : 20;
+        if (appState.streak >= 3) gained += 5;
+        appState.score += gained;
+        playTone(`success`);
+      } else {
+        appState.streak = 0;
+        playTone(`error`);
+      }
+
+      updateHud();
+
+      const hintBtn = document.getElementById(`btn-hint`);
+      if (hintBtn) hintBtn.disabled = true;
+
+      const banner = document.getElementById(`feedback-banner`);
+      const title = document.getElementById(`feedback-title`);
+      const detail = document.getElementById(`feedback-detail`);
+      const nextBtn = document.getElementById(`btn-next-question`);
+      if (banner && title && detail) {
+        banner.classList.remove(`is-hidden`, `is-correct`, `is-wrong`);
+        banner.classList.add(isCorrect ? `is-correct` : `is-wrong`);
+        title.textContent = isCorrect
+          ? `Bravo ${appState.playerName} ! +${gained} points`
+          : `Pas tout à fait…`;
+        detail.textContent = explanation;
+      }
+      if (nextBtn) {
+        const isLast = appState.questionIndex >= appState.queue.length - 1;
+        const span = nextBtn.querySelector(`span`);
+        if (span) span.textContent = isLast ? `Voir mon résultat` : `Question suivante`;
+      }
+    }
+
+    function goNextQuestion() {
+      appState.questionIndex += 1;
+      if (appState.questionIndex >= appState.queue.length) {
+        finishGame();
+      } else {
+        renderCurrentQuestion();
+      }
+    }
+
+    /* ==========================================================
+       7. CARTE VECTORIELLE D3 (NIVEAU 1)
+       ========================================================== */
+    function classifyCountry(feature) {
+      const name = feature.properties && feature.properties.name ? feature.properties.name : ``;
+      if (ANTARCTIQUE_SET.has(name)) return `antarctique`;
+      if (OCEANIE_SET.has(name)) return `oceanie`;
+      if (EUROPE_SET.has(name)) return `europe`;
+      if (AFRIQUE_SET.has(name)) return `afrique`;
+      const centroid = d3.geoCentroid(feature);
+      const lon = centroid[0];
+      if (!isNaN(lon) && lon < -25) return `amerique`;
+      return `asie`;
+    }
+
+    function initWorldMap() {
+      const svgEl = document.getElementById(`world-map-svg`);
+      const noteEl = document.getElementById(`map-status-note`);
+      if (!svgEl || !window.d3 || !window.topojson) {
+        appState.mapLoadingFailed = true;
+        if (noteEl) noteEl.textContent = `Utilise les boutons ci-dessous pour désigner ta réponse.`;
+        return;
+      }
+
+      const width = 960;
+      const height = 490;
+      const projection = d3.geoNaturalEarth1()
+        .scale(172)
+        .translate([width / 2, height / 2 + 12]);
+      const pathGen = d3.geoPath(projection);
+      const svg = d3.select(svgEl);
+      svg.selectAll(`*`).remove();
+
+      svg.append(`path`)
+        .datum({ type: `Sphere` })
+        .attr(`class`, `map-sphere`)
+        .attr(`d`, pathGen);
+
+      svg.append(`path`)
+        .datum(d3.geoGraticule10())
+        .attr(`class`, `map-graticule`)
+        .attr(`d`, pathGen);
+
+      fetch(`https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json`)
+        .then(function(resp) {
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          return resp.json();
+        })
+        .then(function(topo) {
+          const geo = topojson.feature(topo, topo.objects.countries);
+          const countriesLayer = svg.append(`g`).attr(`id`, `map-countries-layer`);
+
+          countriesLayer.selectAll(`path`)
+            .data(geo.features)
+            .join(`path`)
+            .attr(`d`, pathGen)
+            .attr(`class`, `continent-path`)
+            .attr(`data-continent`, function(d) { return classifyCountry(d); })
+            .on(`mouseenter`, function(event, d) {
+              if (appState.answeredCurrent) return;
+              const q = appState.queue[appState.questionIndex];
+              if (!q || q.level !== 1 || q.targetType !== `continent`) return;
+              const cid = classifyCountry(d);
+              d3.selectAll(`.continent-path[data-continent="${cid}"]`).classed(`is-hovered`, true);
+            })
+            .on(`mouseleave`, function() {
+              d3.selectAll(`.continent-path`).classed(`is-hovered`, false);
+            })
+            .on(`click`, function(event, d) {
+              const q = appState.queue[appState.questionIndex];
+              if (!q || q.level !== 1 || q.targetType !== `continent` || appState.answeredCurrent) return;
+              handleMapChoice(classifyCountry(d));
+            });
+
+          /* Hotspots des 5 océans */
+          const oceanLayer = svg.append(`g`).attr(`id`, `map-oceans-layer`);
+          OCEAN_PINS.forEach(function(pin) {
+            const coords = projection([pin.lon, pin.lat]);
+            if (!coords) return;
+            const g = oceanLayer.append(`g`)
+              .attr(`class`, `ocean-pin`)
+              .attr(`data-ocean`, pin.id)
+              .attr(`transform`, `translate(${coords[0]}, ${coords[1]})`)
+              .on(`click`, function() {
+                const q = appState.queue[appState.questionIndex];
+                if (!q || q.level !== 1 || q.targetType !== `ocean` || appState.answeredCurrent) return;
+                handleMapChoice(pin.id);
+              });
+
+            g.append(`rect`)
+              .attr(`x`, -pin.w / 2)
+              .attr(`y`, -14)
+              .attr(`width`, pin.w)
+              .attr(`height`, 28)
+              .attr(`rx`, 14)
+              .attr(`ry`, 14);
+
+            g.append(`text`)
+              .text(pin.label);
+          });
+
+          appState.mapLoaded = true;
+          if (noteEl) noteEl.textContent = `Astuce : clique directement sur un continent ou une étiquette d’océan sur la carte.`;
+          syncMapInteractionMode();
+        })
+        .catch(function() {
+          appState.mapLoadingFailed = true;
+          if (noteEl) noteEl.textContent = `Carte hors ligne — utilise les boutons de réponse juste en dessous.`;
+        });
+    }
+
+    function syncMapInteractionMode() {
+      const q = appState.queue[appState.questionIndex];
+      const svgEl = document.getElementById(`world-map-svg`);
+      if (!svgEl || !q || q.level !== 1) return;
+
+      svgEl.classList.toggle(`map-mode-continent`, q.targetType === `continent`);
+
+      const allContinents = svgEl.querySelectorAll(`.continent-path`);
+      allContinents.forEach(function(p) {
+        p.classList.remove(`is-hovered`, `is-selected`, `is-correct`, `is-wrong`);
+      });
+
+      const allOceans = svgEl.querySelectorAll(`.ocean-pin`);
+      allOceans.forEach(function(g) {
+        g.classList.remove(`is-hovered`, `is-correct`, `is-wrong`);
+        g.classList.toggle(`is-muted`, q.targetType === `continent`);
+      });
+    }
+
+    function renderMapQuestion(q) {
+      syncMapInteractionMode();
+
+      const container = document.getElementById(`map-fallback-choices`);
+      if (!container) return;
+      container.innerHTML = ``;
+
+      const dict = q.targetType === `continent` ? CONTINENTS : OCEANS;
+      q.options.forEach(function(optId) {
+        const item = dict[optId];
+        if (!item) return;
+        const btn = document.createElement(`button`);
+        btn.type = `button`;
+        btn.className = `choice-btn`;
+        btn.dataset.choiceId = optId;
+        btn.innerHTML = `<span>${escapeHtml(item.label)}</span><i data-lucide="map-pin" width="18" height="18" aria-hidden="true"></i>`;
+        btn.onclick = function() { handleMapChoice(optId); };
+        container.appendChild(btn);
+      });
+    }
+
+    function handleMapChoice(choiceId) {
+      const q = appState.queue[appState.questionIndex];
+      if (!q || appState.answeredCurrent) return;
+
+      const isCorrect = choiceId === q.answer;
+      const svgEl = document.getElementById(`world-map-svg`);
+
+      if (svgEl) {
+        if (q.targetType === `continent`) {
+          svgEl.querySelectorAll(`.continent-path[data-continent="${q.answer}"]`).forEach(function(el) {
+            el.classList.add(`is-correct`);
+          });
+          if (!isCorrect) {
+            svgEl.querySelectorAll(`.continent-path[data-continent="${choiceId}"]`).forEach(function(el) {
+              el.classList.add(`is-wrong`);
+            });
+          }
+        } else {
+          svgEl.querySelectorAll(`.ocean-pin[data-ocean="${q.answer}"]`).forEach(function(el) {
+            el.classList.add(`is-correct`);
+          });
+          if (!isCorrect) {
+            svgEl.querySelectorAll(`.ocean-pin[data-ocean="${choiceId}"]`).forEach(function(el) {
+              el.classList.add(`is-wrong`);
+            });
+          }
+        }
+      }
+
+      const btns = document.querySelectorAll(`#map-fallback-choices .choice-btn`);
+      btns.forEach(function(btn) {
+        btn.disabled = true;
+        if (btn.dataset.choiceId === q.answer) btn.classList.add(`is-correct`);
+        else if (btn.dataset.choiceId === choiceId && !isCorrect) btn.classList.add(`is-wrong`);
+      });
+
+      recordAnswer(isCorrect, q.explanation);
+    }
+
+    /* ==========================================================
+       8. DEVINETTES & QCM (NIVEAUX 2 ET 3)
+       ========================================================== */
+    function renderQuizQuestion(q) {
+      const riddleCard = document.getElementById(`riddle-card`);
+      const riddleText = document.getElementById(`riddle-text`);
+      const choicesEl = document.getElementById(`quiz-choices`);
+
+      if (riddleCard && riddleText) {
+        if (q.riddle) {
+          riddleCard.classList.remove(`is-hidden`);
+          riddleText.textContent = q.riddle;
+        } else {
+          riddleCard.classList.add(`is-hidden`);
+          riddleText.textContent = ``;
+        }
+      }
+
+      if (!choicesEl) return;
+      choicesEl.innerHTML = ``;
+      const shuffled = shuffleArray(q.choices);
+      shuffled.forEach(function(choice) {
+        const btn = document.createElement(`button`);
+        btn.type = `button`;
+        btn.className = `choice-btn`;
+        btn.dataset.choiceText = choice;
+        btn.innerHTML = `<span>${escapeHtml(choice)}</span>`;
+        btn.onclick = function() { handleQuizChoice(choice); };
+        choicesEl.appendChild(btn);
+      });
+    }
+
+    function handleQuizChoice(selected) {
+      const q = appState.queue[appState.questionIndex];
+      if (!q || appState.answeredCurrent) return;
+
+      const isCorrect = selected === q.answer;
+      const btns = document.querySelectorAll(`#quiz-choices .choice-btn`);
+      btns.forEach(function(btn) {
+        btn.disabled = true;
+        if (btn.dataset.choiceText === q.answer) btn.classList.add(`is-correct`);
+        else if (btn.dataset.choiceText === selected && !isCorrect) btn.classList.add(`is-wrong`);
+      });
+
+      recordAnswer(isCorrect, q.explanation);
+    }
+
+    /* ==========================================================
+       9. DÉFI CLASSEMENT PAR TAILLE (NIVEAU 3)
+       ========================================================== */
+    function renderRankingQuestion() {
+      appState.rankingPlaced = { pair1: [], pos2: [], pos3: [], pos4: [], pos5: [] };
+      const valBtn = document.getElementById(`btn-validate-ranking`);
+      const resetBtn = document.getElementById(`btn-reset-ranking`);
+      if (valBtn) valBtn.disabled = false;
+      if (resetBtn) resetBtn.disabled = false;
+      redrawRankingBoard();
+    }
+
+    function getPlacedSet() {
+      const placed = new Set();
+      Object.keys(appState.rankingPlaced).forEach(function(k) {
+        appState.rankingPlaced[k].forEach(function(id) { placed.add(id); });
+      });
+      return placed;
+    }
+
+    function redrawRankingBoard() {
+      const poolEl = document.getElementById(`ranking-pool-chips`);
+      const slotsEl = document.getElementById(`ranking-slots-list`);
+      if (!poolEl || !slotsEl) return;
+
+      const placed = getPlacedSet();
+      poolEl.innerHTML = ``;
+      RANK_CONTINENT_CHIPS.forEach(function(chip) {
+        if (placed.has(chip.id)) return;
+        const btn = document.createElement(`button`);
+        btn.type = `button`;
+        btn.className = `rank-chip`;
+        btn.textContent = chip.label;
+        btn.disabled = appState.answeredCurrent;
+        btn.onclick = function() { placeContinentChip(chip.id); };
+        poolEl.appendChild(btn);
+      });
+
+      if (poolEl.children.length === 0) {
+        const doneNote = document.createElement(`span`);
+        doneNote.style.color = `var(--on-surface-variant)`;
+        doneNote.style.fontWeight = `600`;
+        doneNote.textContent = `Tous les continents sont placés ! Clique sur « Valider mon classement ».`;
+        poolEl.appendChild(doneNote);
+      }
+
+      slotsEl.innerHTML = ``;
+      RANK_SLOT_DEFS.forEach(function(slotDef) {
+        const items = appState.rankingPlaced[slotDef.slotId] || [];
+        const slotDiv = document.createElement(`div`);
+        slotDiv.className = `rank-slot` + (items.length === slotDef.maxItems ? ` is-filled` : ``);
+
+        const labelSpan = document.createElement(`span`);
+        labelSpan.className = `rank-slot-num`;
+        labelSpan.textContent = slotDef.title;
+        slotDiv.appendChild(labelSpan);
+
+        const itemsWrap = document.createElement(`div`);
+        itemsWrap.style.display = `flex`;
+        itemsWrap.style.flexWrap = `wrap`;
+        itemsWrap.style.gap = `var(--space-xs)`;
+
+        items.forEach(function(cid) {
+          const found = RANK_CONTINENT_CHIPS.find(function(c) { return c.id === cid; });
+          const chipBtn = document.createElement(`button`);
+          chipBtn.type = `button`;
+          chipBtn.className = `rank-chip in-slot`;
+          chipBtn.textContent = (found ? found.label : cid) + ` ✕`;
+          chipBtn.disabled = appState.answeredCurrent;
+          chipBtn.onclick = function() { removeContinentChip(slotDef.slotId, cid); };
+          itemsWrap.appendChild(chipBtn);
+        });
+
+        slotDiv.appendChild(itemsWrap);
+        slotsEl.appendChild(slotDiv);
+      });
+    }
+
+    function placeContinentChip(continentId) {
+      if (appState.answeredCurrent) return;
+      for (let i = 0; i < RANK_SLOT_DEFS.length; i++) {
+        const def = RANK_SLOT_DEFS[i];
+        const arr = appState.rankingPlaced[def.slotId];
+        if (arr.length < def.maxItems) {
+          arr.push(continentId);
+          break;
+        }
+      }
+      redrawRankingBoard();
+    }
+
+    function removeContinentChip(slotId, continentId) {
+      if (appState.answeredCurrent) return;
+      appState.rankingPlaced[slotId] = appState.rankingPlaced[slotId].filter(function(id) {
+        return id !== continentId;
+      });
+      redrawRankingBoard();
+    }
+
+    function resetRankingChallenge() {
+      if (appState.answeredCurrent) return;
+      renderRankingQuestion();
+    }
+
+    function validateRankingChallenge() {
+      const q = appState.queue[appState.questionIndex];
+      if (!q || appState.answeredCurrent) return;
+
+      const placed = getPlacedSet();
+      if (placed.size < 6) {
+        const hintBox = document.getElementById(`hint-container`);
+        if (hintBox) {
+          hintBox.textContent = `Place d’abord les 6 continents dans les emplacements 1 à 5 avant de valider.`;
+          hintBox.classList.remove(`is-hidden`);
+        }
+        return;
+      }
+
+      const p1 = appState.rankingPlaced.pair1.slice().sort().join(`+`);
+      const isCorrect = (
+        p1 === `europe+oceanie` &&
+        appState.rankingPlaced.pos2[0] === `antarctique` &&
+        appState.rankingPlaced.pos3[0] === `afrique` &&
+        appState.rankingPlaced.pos4[0] === `amerique` &&
+        appState.rankingPlaced.pos5[0] === `asie`
+      );
+
+      const valBtn = document.getElementById(`btn-validate-ranking`);
+      const resetBtn = document.getElementById(`btn-reset-ranking`);
+      if (valBtn) valBtn.disabled = true;
+      if (resetBtn) resetBtn.disabled = true;
+      redrawRankingBoard();
+
+      recordAnswer(isCorrect, q.explanation);
+    }
+
+    /* ==========================================================
+       10. BILAN DE FIN DE PARTIE & ENREGISTREMENT DU SCORE
+       ========================================================== */
+    function computeStars(accuracyPct) {
+      if (accuracyPct >= 85) return 3;
+      if (accuracyPct >= 60) return 2;
+      if (accuracyPct >= 25) return 1;
+      return 0;
+    }
+
+    function getModeLabel(mode) {
+      if (mode === `full`) return `Expédition complète (3 niveaux)`;
+      if (mode === `level-1`) return `Niveau 1 : Carte du monde`;
+      if (mode === `level-2`) return `Niveau 2 : Devinettes`;
+      if (mode === `level-3`) return `Niveau 3 : Records`;
+      return `Expédition`;
+    }
+
+    function finishGame() {
+      const total = appState.queue.length || 1;
+      const pct = Math.round((appState.correctCount / total) * 100);
+      const stars = computeStars(pct);
+
+      const entry = {
+        id: `run_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        playerName: appState.playerName,
+        avatar: appState.avatar,
+        mode: appState.mode,
+        modeLabel: getModeLabel(appState.mode),
+        score: appState.score,
+        correctCount: appState.correctCount,
+        totalQuestions: total,
+        accuracy: pct,
+        stars: stars,
+        bestStreak: appState.bestStreak,
+        timestamp: Date.now()
+      };
+
+      appState.leaderboard.push(entry);
+      persistState();
+      renderLeaderboard();
+
+      const kickerEl = document.getElementById(`summary-kicker`);
+      const titleEl = document.getElementById(`summary-title`);
+      const subEl = document.getElementById(`summary-subtitle`);
+      const scoreEl = document.getElementById(`summary-score`);
+      const accEl = document.getElementById(`summary-accuracy`);
+      const pctEl = document.getElementById(`summary-percent`);
+      const starsEl = document.getElementById(`summary-stars`);
+      const streakEl = document.getElementById(`summary-streak`);
+
+      if (kickerEl) kickerEl.textContent = entry.modeLabel;
+      if (titleEl) {
+        titleEl.innerHTML = stars === 3
+          ? `Félicitations <em>${escapeHtml(appState.playerName)}</em> !`
+          : `Belle expédition, <em>${escapeHtml(appState.playerName)}</em> !`;
+      }
+      if (subEl) {
+        subEl.textContent = stars === 3
+          ? `Tu maîtrises les continents et les océans comme un véritable grand explorateur.`
+          : `Ton résultat est enregistré dans le tableau des scores ci-dessous. Tu peux retenter pour décrocher les 3 étoiles !`;
+      }
+      if (scoreEl) scoreEl.textContent = `${appState.score} pts`;
+      if (accEl) accEl.textContent = `${appState.correctCount} / ${total}`;
+      if (pctEl) pctEl.textContent = `${pct} % de réussite`;
+      if (starsEl) starsEl.textContent = `${stars} / 3`;
+      if (streakEl) streakEl.textContent = `Meilleure série : ${appState.bestStreak}`;
+
+      const nextLvlBtn = document.getElementById(`btn-next-level`);
+      const nextLvlLabel = document.getElementById(`btn-next-level-label`);
+      if (nextLvlBtn && nextLvlLabel) {
+        if (appState.mode === `level-1`) {
+          nextLvlBtn.classList.remove(`is-hidden`);
+          nextLvlLabel.textContent = `Passer au Niveau 2 : Devinettes`;
+        } else if (appState.mode === `level-2`) {
+          nextLvlBtn.classList.remove(`is-hidden`);
+          nextLvlLabel.textContent = `Passer au Niveau 3 : Records`;
+        } else {
+          nextLvlBtn.classList.add(`is-hidden`);
+        }
+      }
+
+      playTone(`complete`);
+      showScreen(`summary`);
+      refreshIcons();
+    }
+
+    function launchNextLevel() {
+      if (appState.mode === `level-1`) startGame(`level-2`);
+      else if (appState.mode === `level-2`) startGame(`level-3`);
+    }
+
+    function replaySameMode() {
+      startGame(appState.mode);
+    }
+
+    function switchPlayerFromSummary() {
+      const input = document.getElementById(`player-name`);
+      if (input) {
+        input.value = ``;
+        showScreen(`start`);
+        input.focus();
+      } else {
+        showScreen(`start`);
+      }
+      window.scrollTo({ top: 0, behavior: `smooth` });
+    }
+
+    /* ==========================================================
+       11. TABLEAU DES SCORES, GRAPHIQUE LOLLIPOP & EXPORT CSV
+       ========================================================== */
+    function formatDateFr(ts) {
+      try {
+        return new Intl.DateTimeFormat(`fr-FR`, {
+          day: `2-digit`,
+          month: `short`,
+          hour: `2-digit`,
+          minute: `2-digit`
+        }).format(new Date(ts));
+      } catch (_err) {
+        return ``;
+      }
+    }
+
+    function renderLeaderboard() {
+      const emptyEl = document.getElementById(`leaderboard-empty`);
+      const contentEl = document.getElementById(`leaderboard-content`);
+      const filterSelect = document.getElementById(`filter-mode`);
+      const sortSelect = document.getElementById(`sort-mode`);
+      const tbody = document.getElementById(`leaderboard-tbody`);
+      const kpisEl = document.getElementById(`leaderboard-kpis`);
+      const chartEl = document.getElementById(`lollipop-chart`);
+
+      if (!emptyEl || !contentEl || !tbody || !kpisEl || !chartEl) return;
+
+      const allEntries = appState.leaderboard || [];
+      if (allEntries.length === 0) {
+        emptyEl.classList.remove(`is-hidden`);
+        contentEl.classList.add(`is-hidden`);
+        return;
+      }
+
+      emptyEl.classList.add(`is-hidden`);
+      contentEl.classList.remove(`is-hidden`);
+
+      const filterVal = filterSelect ? filterSelect.value : `all`;
+      const sortVal = sortSelect ? sortSelect.value : `score`;
+
+      let filtered = allEntries.filter(function(item) {
+        return filterVal === `all` || item.mode === filterVal;
+      });
+
+      filtered.sort(function(a, b) {
+        if (sortVal === `accuracy`) return (b.accuracy - a.accuracy) || (b.score - a.score);
+        if (sortVal === `recent`) return b.timestamp - a.timestamp;
+        return (b.score - a.score) || (b.accuracy - a.accuracy) || (b.timestamp - a.timestamp);
+      });
+
+      /* KPIs */
+      const uniquePlayers = new Set(allEntries.map(function(e) { return e.playerName.toLowerCase(); })).size;
+      const topScore = allEntries.reduce(function(max, e) { return e.score > max ? e.score : max; }, 0);
+      const avgAcc = Math.round(allEntries.reduce(function(sum, e) { return sum + e.accuracy; }, 0) / allEntries.length);
+
+      kpisEl.innerHTML = `
+        <div class="stat-card">
+          <span class="kicker">Parties jouées</span>
+          <span class="stat-big tabular">${allEntries.length}</span>
+          <span style="color: var(--on-surface-variant);">${uniquePlayers} joueur${uniquePlayers > 1 ? `s` : ``} différent${uniquePlayers > 1 ? `s` : ``}</span>
+        </div>
+        <div class="stat-card">
+          <span class="kicker">Record actuel</span>
+          <span class="stat-big tabular" style="color: var(--secondary);">${topScore} pts</span>
+          <span style="color: var(--on-surface-variant);">Tous parcours confondus</span>
+        </div>
+        <div class="stat-card">
+          <span class="kicker">Réussite moyenne</span>
+          <span class="stat-big tabular" style="color: var(--positive);">${avgAcc} %</span>
+          <span style="color: var(--on-surface-variant);">Sur l’ensemble des questions</span>
+        </div>
+      `;
+
+      /* Lollipop Bar Chart (top 6 du filtre actuel) */
+      const topRows = filtered.slice(0, 6);
+      const maxScore = Math.max(20, topRows.reduce(function(m, r) { return r.score > m ? r.score : m; }, 0));
+      chartEl.innerHTML = ``;
+      if (topRows.length === 0) {
+        chartEl.innerHTML = `<p style="color: var(--on-surface-variant); margin: 0;">Aucune partie enregistrée pour ce filtre.</p>`;
+      } else {
+        topRows.forEach(function(row) {
+          const widthPct = Math.max(6, Math.round((row.score / maxScore) * 100));
+          const div = document.createElement(`div`);
+          div.className = `lollipop-row`;
+          div.innerHTML = `
+            <span class="lollipop-name">${escapeHtml(row.playerName)}</span>
+            <div class="lollipop-track">
+              <div class="lollipop-bar" style="width: ${widthPct}%;"></div>
+            </div>
+            <span class="lollipop-score tabular">${row.score} pts</span>
+          `;
+          chartEl.appendChild(div);
+        });
+      }
+
+      /* Table rows */
+      tbody.innerHTML = ``;
+      if (filtered.length === 0) {
+        const tr = document.createElement(`tr`);
+        tr.innerHTML = `<td colspan="7" style="color: var(--on-surface-variant);">Aucune partie pour ce filtre.</td>`;
+        tbody.appendChild(tr);
+      } else {
+        filtered.forEach(function(item, idx) {
+          const av = AVATARS[item.avatar] || AVATARS.boussole;
+          const tr = document.createElement(`tr`);
+          const rankBadgeClass = idx === 0 ? `badge` : idx === 1 ? `badge badge-grape` : `badge badge-sky`;
+          tr.innerHTML = `
+            <td><span class="${rankBadgeClass} tabular">#${idx + 1}</span></td>
+            <td>
+              <span style="display: inline-flex; align-items: center; gap: var(--space-xs);">
+                <i data-lucide="${av.icon}" width="16" height="16" aria-hidden="true"></i>
+                <span>${escapeHtml(item.playerName)}</span>
+              </span>
+            </td>
+            <td>${escapeHtml(item.modeLabel)}</td>
+            <td class="tabular" style="color: var(--primary); font-weight: 800;">${item.score} pts</td>
+            <td class="tabular">${item.accuracy} % (${item.correctCount}/${item.totalQuestions})</td>
+            <td class="tabular">${item.stars} / 3</td>
+            <td style="color: var(--on-surface-variant);">${escapeHtml(formatDateFr(item.timestamp))}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+      refreshIcons();
+    }
+
+    function handleClearScores(btn) {
+      if (!btn) return;
+      if (appState.leaderboard.length === 0) return;
+
+      if (btn.dataset.armed !== `true`) {
+        btn.dataset.armed = `true`;
+        const span = btn.querySelector(`span`);
+        if (span) span.textContent = `Confirmer ?`;
+        setTimeout(function() {
+          if (btn.dataset.armed === `true`) {
+            btn.dataset.armed = `false`;
+            const s = btn.querySelector(`span`);
+            if (s) s.textContent = `Effacer`;
+          }
+        }, 4000);
+        return;
+      }
+
+      btn.dataset.armed = `false`;
+      const span = btn.querySelector(`span`);
+      if (span) span.textContent = `Effacer`;
+      appState.leaderboard = [];
+      persistState();
+      renderLeaderboard();
+    }
+
+    function exportScoresCsv() {
+      if (appState.leaderboard.length === 0) return;
+      const header = `Rang;Joueur;Parcours;Score;Bonnes reponses;Total questions;Reussite (%);Etoiles;Date`;
+      const lines = appState.leaderboard
+        .slice()
+        .sort(function(a, b) { return b.score - a.score; })
+        .map(function(row, idx) {
+          return [
+            idx + 1,
+            `"${String(row.playerName).replace(/"/g, `""`)}"`,
+            `"${String(row.modeLabel).replace(/"/g, `""`)}"`,
+            row.score,
+            row.correctCount,
+            row.totalQuestions,
+            row.accuracy,
+            row.stars,
+            `"${formatDateFr(row.timestamp)}"`
+          ].join(`;`);
+        });
+      const csv = [header].concat(lines).join(`\n`);
+
+      if (window.notebookAppApi && typeof window.notebookAppApi.triggerFileDownload === `function`) {
+        window.notebookAppApi.triggerFileDownload({
+          content: csv,
+          contentType: `text/csv`,
+          encoding: `UTF-8`,
+          filename: `scores-geographie-oceans-continents.csv`
+        });
+      }
+    }
+
+    /* Initialisation */
+    document.addEventListener(`DOMContentLoaded`, loadInitialState);
+  </script>
+</body>
+</html>
